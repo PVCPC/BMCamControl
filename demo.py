@@ -39,6 +39,7 @@ CAM = {
     "/video/gain": {"gain": 0},
     "/lens/iris": {"apertureStop": 2.8, "normalised": 0.3},
     "/lens/focus": {"normalised": 0.42},
+    "/lens/zoom": {"focalLength": 35},
     "/lens/focus/autoFocus": {"supported": True, "enabled": True, "mode": "TrackFace", "state": "Idle", "errors": []},
     "/lens/focus/autoFocus/description": {"supportedModes": ["OneShot", "Continuous", "TrackObject", "TrackFace"]},
     "/lens/focus/autoFocus/target": {"x": 0.44, "y": 0.28, "width": 0.12, "height": 0.2},
@@ -46,13 +47,58 @@ CAM = {
     "/system/format": {**{k: FORMATS[2][k] for k in ("recordResolution", "sensorResolution", "resolutionDescriptor")},
                        "codec": "BRaw:Q1", "frameRate": "23.98", "offSpeedEnabled": False, "offSpeedFrameRate": 60},
     "/system/dynamicRange": {"dynamicRange": "Film"},
+    "/media/workingset": {"size": 2, "workingset": [
+        {"activeDisk": True, "clipCount": 6, "deviceName": "nvme1", "index": 0, "remainingRecordTime": 9420,
+         "remainingSpace": 604_000_000_000, "totalSpace": 1_024_000_000_000, "volume": "DEMO CARD"}, None]},
+    "/transports/0/proxyRecording": {"enabled": True},
+    "/transports/0/prerecord": {"duration": 0, "prerecording": False},
+    "/transports/0/prerecord/auto": {"autoEnabled": False},
+    "/transports/0/prerecord/maxDuration": {"maxDuration": 10},
+    "/transports/0/timecode/source": {"source": "Timeline"},
+    "/video/detailSharpening": {"enabled": False},
+    "/video/detailSharpeningLevel": {"level": "Low"},
     "/system/supportedDynamicRanges": {"supportedDynamicRanges": ["Film", "ExtendedVideo", "Video"]},
 }
 STOPS = [1.4, 2, 2.8, 4, 5.6, 8, 11, 16]
+DEMO_CLIPS = [("A001_12031702_C006.braw", 2_410_000_000, 1452, "20261203170255"),
+              ("A001_12031655_C005.braw", 1_180_000_000, 710, "20261203165512"),
+              ("A001_12031648_C004.braw", 3_620_000_000, 2181, "20261203164830"),
+              ("A001_12031640_C003.braw", 640_000_000, 385, "20261203164011"),
+              ("A001_12031633_C002.braw", 1_950_000_000, 1176, "20261203163342"),
+              ("A001_12031625_C001.braw", 870_000_000, 524, "20261203162507")]
+CAM["/clips"] = {"clips": [{"clipUniqueId": i + 1, "filePath": n, "fileSize": sz, "frameCount": fr,
+                            "codecFormat": {"codec": "BRaw:Q1", "container": "BRAW"},
+                            "videoFormat": {"width": 4096, "height": 2160, "frameRate": "23.98", "name": "4096x2160p23.98"}}
+                           for i, (n, sz, fr, _) in enumerate(DEMO_CLIPS)]}
+
+
+def demo_media_list(folder):
+    if folder == "clips":
+        files = [{"name": n, "path": "/nvme1/" + n, "size": sz, "modified": m} for n, sz, _, m in DEMO_CLIPS]
+    elif folder == "proxies":
+        files = [{"name": n.replace(".braw", ".mp4"), "path": "/nvme1/Proxy/" + n.replace(".braw", ".mp4"),
+                  "size": sz // 60, "modified": m} for n, sz, _, m in DEMO_CLIPS]
+    else:
+        files = []
+    return {"disk": "nvme1", "folder": folder, "files": files}
+
+
 LUTS = {"displays": camcontrol.DISPLAYS, "disk": "CFE1",
         "enabled": {"LCD": True, "HDMI": True, "Viewfinder": False, "Stream": False},
         "luts": {"LCD": "Film to Rec709.cube", "HDMI": "Film to Rec709.cube", "Viewfinder": "", "Stream": ""},
         "card": ["Film to Rec709.cube", "Warm Day.cube", "Night Exterior.cube"]}
+
+
+FOCUS_SPEED = 0.5  # normalised units per second, so focus moves take time like a real lens motor
+focus_move = {"from": 0.42, "to": 0.42, "t0": 0.0}
+
+
+def focus_now():
+    m = focus_move
+    if m["to"] == m["from"]:
+        return m["to"]
+    done = min(1.0, (time.time() - m["t0"]) * FOCUS_SPEED / abs(m["to"] - m["from"]))
+    return round(m["from"] + (m["to"] - m["from"]) * done, 4)
 
 
 def timecode():
@@ -76,8 +122,18 @@ class FakeCamera(BaseHTTPRequestHandler):
         p = self.path.removeprefix("/control/api/v1")
         if p == "/transports/0/timecode":
             return self.reply({"display": timecode()})
+        if p == "/lens/focus":
+            CAM[p]["normalised"] = focus_now()
         if p in CAM:
             return self.reply(CAM[p])
+        self.reply({"error": "not simulated"}, 404)
+
+    def do_POST(self):
+        p = self.path.removeprefix("/control/api/v1")
+        n = int(self.headers.get("Content-Length") or 0)
+        self.rfile.read(n) if n else None
+        if p in ("/transports/0/doStillCapture", "/transports/0/prerecord"):
+            return self.reply({})
         self.reply({"error": "not simulated"}, 404)
 
     def do_PUT(self):
@@ -95,11 +151,13 @@ class FakeCamera(BaseHTTPRequestHandler):
             elif "normalized" in body:
                 i = round(body["normalized"] * 7)
                 iris.update(apertureStop=STOPS[i], normalised=body["normalized"])
-        elif p == "/lens/focus" and "normalized" in body:
-            CAM[p]["normalised"] = body["normalized"]
+        elif p == "/lens/focus" and ("normalised" in body or "normalized" in body):
+            focus_move.update({"from": focus_now(), "to": body.get("normalised", body.get("normalized")), "t0": time.time()})
         elif p == "/lens/focus/doAutoFocus" and "position" in body:
             x, y = body["position"]["x"], body["position"]["y"]
             CAM["/lens/focus/autoFocus/target"] = {"x": x - 0.06, "y": y - 0.1, "width": 0.12, "height": 0.2}
+        elif p == "/lens/focus/autoFocus" and body.get("enabled") is False:
+            CAM[p].update(enabled=False, mode="Disabled")
         elif p == "/video/whiteBalance/doAuto":
             CAM["/video/whiteBalance"]["whiteBalance"] = 5450
         elif p == "/system/format":
@@ -117,7 +175,7 @@ class DemoHandler(camcontrol.Handler):
     def route(self):
         if self.path in ("/_status", "/_discover", "/_setip"):
             self.read_body()
-            return self.send_json({"ok": True, "ip": SHOWN_IP, "product": CAM["/system/product"]})
+            return self.send_json({"ok": True, "ip": SHOWN_IP, "product": CAM["/system/product"], "demo": True})
         super().route()
 
     do_GET = do_PUT = do_POST = do_DELETE = route
@@ -131,6 +189,7 @@ def main():
     camcontrol.lut_state = lambda: LUTS
     camcontrol.lut_apply = lambda luts, enabled: (LUTS["luts"].update(luts), LUTS["enabled"].update(enabled))
     camcontrol.lut_upload = lambda name, data: LUTS["card"].append(name) or name
+    camcontrol.media_list = demo_media_list
 
     url = f"http://127.0.0.1:{camcontrol.PORT}/"
     server = ThreadingHTTPServer(("127.0.0.1", camcontrol.PORT), DemoHandler)

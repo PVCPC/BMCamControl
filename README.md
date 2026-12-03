@@ -5,12 +5,24 @@ It talks to the camera's built-in REST API over USB-C or the network.
 
 ![Camera controls](screenshots/overview.png)
 
-**What you can control:** record start/stop and timecode, ISO, shutter (angle
-or speed), white balance and tint, iris, focus, autofocus (including
-click-to-focus), recording format (resolution, BRAW quality, frame rate,
-off-speed), dynamic range, and the display LUTs on LCD, HDMI, viewfinder and
-stream. You can also upload `.cube` LUTs to the card. A raw-command box lets
-you send any REST API call by hand.
+**What you can do:**
+
+- **Live view** of the camera next to the controls (over USB-C), with
+  real-time focus peaking, a magnifier up to 8×, and click-to-focus.
+- **Exposure:** ISO, shutter (angle or speed), white balance and tint, iris, gain.
+- **Focus:** a slider plus fine nudges down to 0.001, a sharpness meter, the
+  lens's focal length, autofocus modes, and a focus lock. Sliders wait for the
+  lens to settle, so you can't get ahead of it.
+- **Record:** start/stop and timecode, a Still button, recording format
+  (resolution, BRAW quality, frame rate, off-speed), dynamic range, which card
+  to record to, proxies, pre-record, detail sharpening. Card time left and
+  space are shown all the time.
+- **Clips:** browse the card's clips, stills and proxies; play proxies and
+  view stills full size (zoomable) without downloading; download any file to
+  the computer.
+- **LUTs:** set or clear the display LUT on LCD, HDMI, viewfinder and stream,
+  and upload `.cube` files to the card.
+- A raw-command box for sending any REST API call by hand.
 
 Built and tested with a Cinema Camera 6K. Other Blackmagic cameras with the
 REST API should work, but the controls that aren't supported will just stay
@@ -80,6 +92,43 @@ taken in demo mode.
 
 ![Recording](screenshots/recording.png)
 
+## Live view
+
+Over USB-C the camera also shows up as a webcam, so the page can show its
+picture: click **Live view** and allow camera access (on a Mac also in System
+Settings → Privacy & Security → Camera, for your browser). The webcam feed is
+1080p whatever you're recording, cropped to your recording's shape.
+
+- **Click the picture** to autofocus on that spot.
+- **Magnify** shows that spot at real pixels (Auto: while focusing; On;
+  Off), 1.5× to 8×.
+- **Peaking** outlines what's in focus, live.
+
+If the picture goes black, close the camera's own menu. If it stays black,
+switch the camera off and on; replugging the cable isn't always enough.
+
+## Clips and stills
+
+The **Clips** tab lists what's on the active card, newest first, read over
+the camera's FTP server. **⬇** downloads a file to your Downloads folder
+(not while recording). **▶** plays a clip's proxy if it has one; turn on
+proxies in the **Record** tab to get them.
+
+Stills are BRAW files, which browsers can't show. On a Mac, the app can
+decode them for viewing with Blackmagic's free RAW SDK: install
+[Blackmagic RAW](https://www.blackmagicdesign.com/support/family/blackmagic-raw)
+(it includes the SDK) and the Xcode command line tools, then run once:
+
+```
+tools/brawframe/build.sh
+```
+
+Then the Stills list shows thumbnails, and **👁** opens a still at full
+resolution: scroll to zoom, drag to pan, click for 100%, ← → for the
+next one.
+
+![Clips](screenshots/clips.png)
+
 ## LUTs
 
 The camera's API can only switch display LUTs on and off, so to change which
@@ -113,8 +162,8 @@ in the app.
 (`index.html`) and passes the page's requests on to the camera at
 `http://<camera>/control/api/v1/...`, so the browser doesn't run into
 cross-origin limits. It listens only on this computer (`127.0.0.1`), so
-other devices on the network can't use it. LUT uploads use the camera's
-built-in FTP server.
+other devices on the network can't use it. LUT uploads, the clip list and
+downloads use the camera's built-in FTP server.
 
 API reference: Blackmagic's *REST API for Blackmagic Cameras* documentation,
 linked from the **Raw command** panel in the app.

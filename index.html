@@ -6,53 +6,129 @@
 <title>Camera Control</title>
 <style>
   :root {
-    --bg: #111214; --panel: #1b1d21; --line: #2c2f35; --text: #e8e9ec; --dim: #8b909a;
+    --bg: #0e0f11; --panel: #17191c; --panel2: #1f2226; --line: #2a2d33; --text: #e8e9ec; --dim: #8b909a;
     --accent: #f5a524; --rec: #e5484d; --ok: #3dd68c;
+    --head: 56px; --side: 380px; --ar: 1.7778;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
-  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--rec); flex: none; }
-  .dot.on { background: var(--ok); }
-  h1 { font-size: 16px; margin: 0; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.35 system-ui, "Segoe UI", sans-serif; }
+  button, input, select { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; }
+  button { cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: var(--accent); }
+  button.sel { background: var(--accent); color: #111; border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  input[type=range] { width: 100%; padding: 0; accent-color: var(--accent); background: none; border: 0; margin: 4px 0; }
+  a { color: var(--accent); }
   .meta { color: var(--dim); }
   .spacer { flex: 1; }
-  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; padding: 16px; max-width: 1200px; margin: 0 auto; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
-  .card.off { opacity: .4; pointer-events: none; }
-  .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 0 0 8px; display: flex; justify-content: space-between; }
-  .val { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; margin-bottom: 10px; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  button, input, select { font: inherit; color: var(--text); background: #25282d; border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; }
-  button { cursor: pointer; }
-  button:hover { border-color: var(--accent); }
-  button.sel { background: var(--accent); color: #111; border-color: var(--accent); }
-  input[type=range] { width: 100%; padding: 0; accent-color: var(--accent); background: none; border: 0; margin: 8px 0; }
-  .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  .row { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
   .row input { flex: 1; min-width: 0; }
-  #rec { width: 100%; font-size: 18px; font-weight: 700; padding: 18px; border-radius: 10px; background: #25282d; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chips button { padding: 4px 7px; font-size: 12px; font-variant-numeric: tabular-nums; }
+
+  /* top bar */
+  header { height: var(--head); display: flex; gap: 10px; align-items: center; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--rec); flex: none; }
+  .dot.on { background: var(--ok); }
+  h1 { font-size: 15px; margin: 0; white-space: nowrap; }
+  #meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  #rec { font-size: 15px; font-weight: 700; padding: 8px 22px; border-radius: 8px; min-width: 120px; }
   #rec.live { background: var(--rec); border-color: var(--rec); animation: pulse 1.2s infinite; }
   @keyframes pulse { 50% { opacity: .75; } }
-  .wide { grid-column: 1 / -1; }
-  #rawOut { white-space: pre-wrap; font: 12px ui-monospace, Consolas, monospace; color: var(--dim); max-height: 200px; overflow: auto; margin: 8px 0 0; }
-  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--rec); padding: 8px 14px; border-radius: 6px; display: none; max-width: 90vw; }
-  a { color: var(--accent); }
-  .fmt { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
-  .fmt label { display: flex; flex-direction: column; gap: 4px; color: var(--dim); font-size: 12px; }
-  .fmt select, .fmt input[type=number] { width: 100%; }
-  .fmt input[type=checkbox] { width: auto; accent-color: var(--accent); }
-  button:disabled { opacity: .4; cursor: not-allowed; }
-  #pad {position: relative; aspect-ratio: 16 / 9; margin-top: 10px; border: 1px solid var(--line); border-radius: 8px;
-         cursor: crosshair; overflow: hidden; background:
-           linear-gradient(var(--line) 0 0) 33.33% 0 / 1px 100% no-repeat,
-           linear-gradient(var(--line) 0 0) 66.66% 0 / 1px 100% no-repeat,
-           linear-gradient(var(--line) 0 0) 0 33.33% / 100% 1px no-repeat,
-           linear-gradient(var(--line) 0 0) 0 66.66% / 100% 1px no-repeat, #0b0c0e; }
-  #padHint { position: absolute; inset: auto 0 8px; text-align: center; color: var(--dim); font-size: 12px; pointer-events: none; }
+  #tc { font: 600 20px ui-monospace, "SF Mono", Consolas, monospace; letter-spacing: .02em; min-width: 9.5ch; }
+  #recBox { display: flex; gap: 12px; align-items: center; }
+  #ipIn { width: 190px; }
+
+  /* layout: monitor left, controls right */
+  main { display: grid; grid-template-columns: minmax(0, 1fr) var(--side); height: calc(100% - var(--head)); }
+  #monitor { padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow: auto; }
+  #side { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+
+  /* live view / focus pad, sized to fit the window without distorting */
+  #pad { position: relative; aspect-ratio: var(--ar); margin: 0 auto; flex: none;
+         width: min(100%, calc((100vh - var(--head) - 120px) * var(--ar)));
+         border: 1px solid var(--line); border-radius: 8px; cursor: crosshair; overflow: hidden; background: #000; }
+  #pad::after { content: ""; position: absolute; inset: 0; pointer-events: none; background:
+           linear-gradient(#ffffff26 0 0) 33.33% 0 / 1px 100% no-repeat,
+           linear-gradient(#ffffff26 0 0) 66.66% 0 / 1px 100% no-repeat,
+           linear-gradient(#ffffff26 0 0) 0 33.33% / 100% 1px no-repeat,
+           linear-gradient(#ffffff26 0 0) 0 66.66% / 100% 1px no-repeat; }
+  #live { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; pointer-events: none; }
+  #peak { position: absolute; inset: 0; width: 100%; height: 100%; display: none; pointer-events: none; image-rendering: pixelated; }
+  #pad > div, #padHint, #padIdle { z-index: 1; }
+  #loupe { position: absolute; top: 8px; right: 8px; width: 46%; aspect-ratio: var(--ar); z-index: 2; display: none;
+           border: 2px solid var(--accent); border-radius: 6px; background: #000; pointer-events: none; box-shadow: 0 4px 16px #000a; }
+  #focusNudge { gap: 3px; }
+  #focusNudge button { padding: 4px 6px; font-variant-numeric: tabular-nums; }
+  #loupe.left { right: auto; left: 8px; }
+  #padHint { position: absolute; inset: auto 0 8px; text-align: center; color: #fffa; font-size: 12px; pointer-events: none; text-shadow: 0 1px 2px #000; }
+  #padIdle { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; align-items: center; justify-content: center; color: var(--dim); }
   #afBox { position: absolute; border: 2px solid var(--ok); border-radius: 3px; display: none; pointer-events: none; transition: all .2s; }
   #afBox.busy { border-color: var(--accent); }
   #afMark { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
             border: 2px solid var(--accent); display: none; pointer-events: none; }
+
+  /* camera-style readout under the picture */
+  #hud { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; padding: 6px 10px; margin: 0 auto;
+         background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font: 600 14px ui-monospace, "SF Mono", Consolas, monospace; }
+  #hud span { white-space: nowrap; }
+  #hud small { color: var(--dim); font: 500 10px system-ui, sans-serif; letter-spacing: .08em; margin-right: 5px; }
+  .monRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; }
+  body.focusLocked #focus, body.focusLocked #focusNudge, body.focusLocked #af, body.focusLocked #afModes,
+  body.focusLocked #afCenter { opacity: .35; pointer-events: none; }
+  body.focusLocked #pad { cursor: not-allowed; }
+  #lockBtn.sel { background: var(--rec); border-color: var(--rec); color: #fff; }
+  .busyTag { display: none; color: var(--accent); text-transform: none; letter-spacing: 0; font-size: 11px; animation: pulse 1s infinite; }
+  .busyTag.on { display: inline; }
+  #afState { color: var(--dim); text-transform: uppercase; font-size: 11px; letter-spacing: .08em; }
+
+  /* right column: tabs */
+  #tabs { display: flex; border-bottom: 1px solid var(--line); flex: none; }
+  #tabs button { flex: 1; border: 0; border-radius: 0; background: none; padding: 11px 4px; color: var(--dim); border-bottom: 2px solid transparent; }
+  #tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+  .pane { display: none; overflow: auto; padding: 10px 12px 16px; flex: 1; min-height: 0; }
+  .pane.on { display: block; }
+  .card { padding: 9px 0 11px; border-bottom: 1px solid var(--line); }
+  .card:last-child { border-bottom: 0; }
+  .card.off { opacity: .35; pointer-events: none; }
+  .card h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 0 0 5px;
+             display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .card h2 button { font-size: 11px; padding: 3px 8px; text-transform: none; letter-spacing: 0; }
+  .val { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); text-transform: none; letter-spacing: 0; }
+  .pane > .card:first-child { padding-top: 2px; }
+  .fmt { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .fmt label { display: flex; flex-direction: column; gap: 3px; color: var(--dim); font-size: 11px; }
+  .fmt select, .fmt input[type=number] { width: 100%; }
+  .fmt input[type=checkbox] { width: auto; accent-color: var(--accent); }
+  #lutRows { grid-template-columns: 1fr; }
+  .clip { display: flex; gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .clip .info { flex: 1; min-width: 0; }
+  .clip .nm { font: 12px ui-monospace, "SF Mono", Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .clip .meta { font-size: 11px; }
+  .clip button { padding: 4px 8px; font-size: 12px; }
+  .clip img.thumb { width: 72px; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 4px; background: #000; cursor: zoom-in; flex: none; }
+  #viewer { position: fixed; inset: 0; z-index: 20; background: #050506; display: none; flex-direction: column; }
+  #viewer.on { display: flex; }
+  #vwBar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  #vwName { font: 13px ui-monospace, "SF Mono", Consolas, monospace; }
+  #vwStage { position: relative; flex: 1; overflow: hidden; cursor: zoom-in; touch-action: none; }
+  #vwStage.zoomed { cursor: grab; }
+  #vwStage.dragging { cursor: grabbing; }
+  #vwImg { position: absolute; left: 0; top: 0; transform-origin: 0 0; image-rendering: auto; user-select: none; }
+  #vwStage.zoomed #vwImg { image-rendering: pixelated; }
+  #lutFile { width: 100%; font-size: 12px; }
+  #rawOut { white-space: pre-wrap; font: 12px ui-monospace, Consolas, monospace; color: var(--dim); max-height: 50vh; overflow: auto; margin: 8px 0 0; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--rec); padding: 8px 14px; border-radius: 6px; display: none; max-width: 90vw; z-index: 9; }
+
+  /* narrow windows: stack */
+  @media (max-width: 900px) {
+    header { height: auto; flex-wrap: wrap; padding: 8px 12px; }
+    main { display: block; height: auto; }
+    #pad { width: 100%; }
+    #side { border-left: 0; border-top: 1px solid var(--line); }
+    .pane { overflow: visible; }
+  }
 </style>
 </head>
 <body>
@@ -61,104 +137,207 @@
   <h1 id="name">No camera</h1>
   <span class="meta" id="meta"></span>
   <span class="spacer"></span>
-  <input id="ipIn" placeholder="camera IP, e.g. 192.168.1.50" size="24" title="Your camera's IP address, from its network settings. Press Enter or Connect.">
+  <div id="recBox" data-ep="/transports/0/record">
+    <span id="tc">--:--:--:--</span>
+    <button id="rec">● REC</button>
+    <button id="still" title="Capture a still image to the card">◉ Still</button>
+  </div>
+  <span class="spacer"></span>
+  <input id="ipIn" placeholder="camera IP, e.g. 192.168.1.50" title="Your camera's IP address, from its network settings. Press Enter or Connect.">
   <button id="setIp">Connect</button>
   <button id="find">Find camera</button>
 </header>
 
 <main>
-  <section class="card wide" data-ep="/transports/0/record">
-    <button id="rec">● REC</button>
-    <div class="row meta"><span id="tc"></span></div>
-  </section>
-
-  <section class="card wide" data-ep="/system/format">
-    <h2>Recording format <span id="fmtNow"></span></h2>
-    <div class="fmt">
-      <label>Resolution<select id="fmtRes"></select></label>
-      <label>Codec / quality<select id="fmtCodec"></select></label>
-      <label>Frame rate<select id="fmtFps"></select></label>
-      <label>Off-speed <span class="meta" id="osRange"></span>
-        <span class="row" style="margin:0"><input type="checkbox" id="osOn"><input type="number" id="osFps" step="1"></span></label>
-    </div>
-    <div class="row"><button id="fmtApply">Apply format</button><button id="fmtReset">Reset to current</button>
-      <span class="meta" id="fmtNote"></span></div>
-    <div class="row"><span class="meta">Dynamic range</span><span class="chips" id="drChips"></span></div>
-  </section>
-
-  <section class="card wide" id="lutCard">
-    <h2>LUTs <button id="lutRefresh">Refresh</button></h2>
-    <div class="fmt" id="lutRows"></div>
-    <div class="row"><button id="lutApply">Apply LUTs</button><span class="meta" id="lutNote"></span></div>
-    <div class="row">
-      <input type="file" id="lutFile" accept=".cube" multiple>
-      <button id="lutUpload">Upload to card</button>
-    </div>
-    <div class="meta">Uploaded LUTs go to the card's <b>LUTs</b> folder. The camera only applies LUTs it has
-      imported, so import each new one once on the camera (LUTs → Import, choose the card).</div>
-  </section>
-
-  <section class="card" data-ep="/video/iso">
-    <h2>ISO</h2>
-    <div class="val" id="isoVal">–</div>
-    <div class="chips" id="isoChips"></div>
-  </section>
-
-  <section class="card" data-ep="/video/shutter">
-    <h2>Shutter <span id="shMode"></span></h2>
-    <div class="val" id="shVal">–</div>
-    <div class="chips" id="shChips"></div>
-    <div class="row"><input id="shCustom" type="number" step="0.1" placeholder="custom"><button id="shSet">Set</button></div>
-  </section>
-
-  <section class="card" data-ep="/video/whiteBalance">
-    <h2>White balance <button id="awb">Auto WB</button></h2>
-    <div class="val" id="wbVal">–</div>
-    <input type="range" id="wb" min="2500" max="10000" step="50">
-    <div class="chips" id="wbChips"></div>
-    <div class="row"><span class="meta">Tint</span><input type="range" id="tint" min="-50" max="50" step="1"><span id="tintVal">–</span></div>
-  </section>
-
-  <section class="card" data-ep="/lens/iris">
-    <h2>Iris <span><button id="irisDn">− open</button> <button id="irisUp">close +</button></span></h2>
-    <div class="val" id="irisVal">–</div>
-    <input type="range" id="iris" min="0" max="1" step="0.01">
-    <div class="chips" id="irisChips"></div>
-  </section>
-
-  <section class="card" data-ep="/lens/focus">
-    <h2>Focus <button id="af">Autofocus</button></h2>
-    <div class="val" id="focusVal">–</div>
-    <input type="range" id="focus" min="0" max="1" step="0.001">
-    <div class="meta">Needs an electronic lens that supports remote focus.</div>
-  </section>
-
-  <section class="card wide" data-ep="/lens/focus/autoFocus">
-    <h2>Autofocus <span id="afState"></span></h2>
-    <div class="chips" id="afModes"></div>
+  <section id="monitor">
     <div id="pad" title="Click where you want to focus">
+      <video id="live" autoplay muted playsinline></video>
+      <canvas id="peak"></canvas>
+      <canvas id="loupe"></canvas>
+      <div id="padIdle"><span id="padIdleMsg">Live view is off</span><button id="liveBig">Show live view</button></div>
       <div id="afBox"></div><div id="afMark"></div>
-      <span id="padHint">Click a spot in the frame to focus there</span>
+      <span id="padHint">Click to focus there</span>
     </div>
-    <div class="row"><button id="afCenter">Focus center</button><span class="meta" id="afErr"></span></div>
+    <div id="hud" title="Current camera settings">
+      <span><small>ISO</small><b id="hudIso">–</b></span>
+      <span><small>SHUTTER</small><b id="hudSh">–</b></span>
+      <span><small>WB</small><b id="hudWb">–</b></span>
+      <span><small>IRIS</small><b id="hudIris">–</b></span>
+      <span><small>FPS</small><b id="hudFps">–</b></span>
+      <span><small>RES</small><b id="hudRes">–</b></span>
+      <span><small>CODEC</small><b id="hudCodec">–</b></span>
+      <span><small>LENS</small><b id="hudLens">–</b></span>
+      <span title="Recording time left on the active card at the current settings, and free space"><small>CARD</small><b id="hudCard">–</b></span>
+    </div>
+    <div class="monRow">
+      <span class="meta">AF</span><span class="chips" id="afModes"></span>
+      <button id="afCenter">Focus center</button>
+      <span id="afState"></span>
+      <span class="spacer" style="flex:0 0 12px"></span>
+      <button id="magBtn" title="Zoomed inset on the focus point. Auto: only while focusing">Magnify: Auto</button>
+      <select id="magZoom" title="Magnification"><option value="1.5">1.5×</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option><option value="6">6×</option><option value="8">8×</option></select>
+      <button id="peakBtn" title="Outline what is in sharp focus in red">Peaking</button>
+      <button id="liveBtn" title="Show the camera's picture (it connects to this computer as a USB webcam)">Live view</button>
+      <select id="liveDev" style="display:none" title="Which video device is the camera"></select>
+      <span class="meta" id="afErr"></span>
+    </div>
   </section>
 
-  <section class="card" data-ep="/video/gain">
-    <h2>Gain</h2>
-    <div class="val" id="gainVal">–</div>
-  </section>
+  <aside id="side">
+    <nav id="tabs">
+      <button data-tab="exp" class="on">Exposure</button>
+      <button data-tab="fmt">Record</button>
+      <button data-tab="clips">Clips</button>
+      <button data-tab="lut">LUTs</button>
+      <button data-tab="raw">Raw</button>
+    </nav>
 
-  <section class="card wide">
-    <h2>Raw command <a href="/cam/control/documentation.html" target="_blank">API reference ↗</a></h2>
-    <div class="row">
-      <select id="rawM"><option>GET</option><option>PUT</option><option>POST</option></select>
-      <input id="rawP" placeholder="/video/iso">
-      <input id="rawB" placeholder='{"iso":800}'>
-      <button id="rawGo">Send</button>
+    <div class="pane on" id="pane-exp">
+      <section class="card" data-ep="/video/iso">
+        <h2>ISO <span class="val" id="isoVal">–</span></h2>
+        <div class="chips" id="isoChips"></div>
+      </section>
+
+      <section class="card" data-ep="/video/shutter">
+        <h2><span>Shutter <span id="shMode"></span></span> <span class="val" id="shVal">–</span></h2>
+        <div class="chips" id="shChips"></div>
+        <div class="row"><input id="shCustom" type="number" step="0.1" placeholder="custom"><button id="shSet">Set</button></div>
+      </section>
+
+      <section class="card" data-ep="/video/whiteBalance">
+        <h2><span>White balance <button id="awb">Auto</button></span> <span class="val" id="wbVal">–</span></h2>
+        <input type="range" id="wb" min="2500" max="10000" step="50">
+        <div class="chips" id="wbChips"></div>
+        <div class="row"><span class="meta">Tint</span><input type="range" id="tint" min="-50" max="50" step="1"><span id="tintVal">–</span></div>
+      </section>
+
+      <section class="card" data-ep="/lens/iris">
+        <h2><span>Iris <button id="irisDn">− open</button> <button id="irisUp">close +</button> <span class="busyTag" id="irisBusy">moving…</span></span> <span class="val" id="irisVal">–</span></h2>
+        <input type="range" id="iris" min="0" max="1" step="0.01">
+        <div class="chips" id="irisChips"></div>
+      </section>
+
+      <section class="card" data-ep="/lens/focus">
+        <h2><span>Focus <button id="af">Autofocus</button> <button id="lockBtn" title="Turn autofocus off and freeze every focus control in this app">🔓 Lock</button> <span class="busyTag" id="focusBusy">moving…</span></span> <span class="val" id="focusVal">–</span></h2>
+        <div class="meta">Lens: <b id="lensFl">–</b></div>
+        <input type="range" id="focus" min="0" max="1" step="0.001" title="Needs an electronic lens that supports remote focus">
+        <div class="row chips" id="focusNudge">
+          <span class="meta">near</span>
+          <button data-d="-0.05" title="Big step nearer">−.050</button><button data-d="-0.01" title="Small step nearer">−.010</button><button data-d="-0.001" title="Finest step nearer">−.001</button>
+          <button data-d="0.001" title="Finest step farther">+.001</button><button data-d="0.01" title="Small step farther">+.010</button><button data-d="0.05" title="Big step farther">+.050</button>
+          <span class="meta">far</span>
+        </div>
+        <div class="row" title="Edge sharpness in the focus area, from the live view. Nudge focus until it peaks."><span class="meta">Sharpness</span>
+          <span id="sharpBarBox" style="flex:1;height:6px;background:var(--line);border-radius:3px;overflow:hidden"><span id="sharpBar" style="display:block;height:100%;width:0;background:var(--ok)"></span></span>
+          <b id="sharpVal" style="min-width:8ch;text-align:right;font-variant-numeric:tabular-nums">–</b></div>
+        <div class="meta" id="focusNote" style="margin-top:4px"></div>
+      </section>
+
+      <section class="card" data-ep="/video/gain">
+        <h2>Gain <span class="val" id="gainVal">–</span></h2>
+      </section>
     </div>
-    <pre id="rawOut"></pre>
-  </section>
+
+    <div class="pane" id="pane-fmt">
+      <section class="card" data-ep="/system/format">
+        <h2>Recording format</h2>
+        <div class="meta" id="fmtNow" style="margin-bottom:8px"></div>
+        <div class="fmt">
+          <label style="grid-column:1/-1">Resolution<select id="fmtRes"></select></label>
+          <label style="grid-column:1/-1">Codec / quality<select id="fmtCodec"></select></label>
+          <label>Frame rate<select id="fmtFps"></select></label>
+          <label>Off-speed <span class="meta" id="osRange"></span>
+            <span class="row" style="margin:0"><input type="checkbox" id="osOn"><input type="number" id="osFps" step="1"></span></label>
+        </div>
+        <div class="row"><button id="fmtApply">Apply format</button><button id="fmtReset">Reset</button>
+          <span class="meta" id="fmtNote"></span></div>
+      </section>
+      <section class="card">
+        <h2>Dynamic range</h2>
+        <span class="chips" id="drChips"></span>
+      </section>
+      <section class="card" data-ep="/media/workingset">
+        <h2>Record to</h2>
+        <div class="chips" id="mediaChips"></div>
+        <div id="cardStats" style="display:none;margin-top:8px">
+          <div class="row" style="margin-top:0;justify-content:space-between"><b id="cardTime" style="font-size:18px"></b><span class="meta" id="cardSpace"></span></div>
+          <div style="height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px"><div id="cardBar" style="height:100%;width:0;background:var(--accent)"></div></div>
+          <div class="meta" id="cardClips" style="margin-top:4px"></div>
+        </div>
+        <div class="meta" id="mediaNote"></div>
+      </section>
+      <section class="card" data-ep="/transports/0/proxyRecording">
+        <h2>Proxy recording <label class="meta" style="text-transform:none;letter-spacing:0;font-size:12px"><input type="checkbox" id="proxyOn" style="accent-color:var(--accent)"> record proxies</label></h2>
+        <div class="meta">Small extra files alongside the BRAW, for editing on slower machines.</div>
+      </section>
+      <section class="card" data-ep="/transports/0/prerecord/auto">
+        <h2>Pre-record <span class="meta" id="preStatus"></span></h2>
+        <div class="row" style="margin-top:0">
+          <label class="meta"><input type="checkbox" id="preAuto" style="accent-color:var(--accent)"> auto</label>
+          <span class="meta">keep</span><input type="number" id="preMax" min="1" step="1" style="max-width:70px"><span class="meta">s</span>
+          <button id="preNow" title="Start filling the pre-record buffer now, without auto mode">Pre-record now</button>
+        </div>
+        <div class="meta" style="margin-top:4px">Keeps the last few seconds before you press REC.</div>
+      </section>
+      <section class="card" data-ep="/video/detailSharpening">
+        <h2>Detail sharpening</h2>
+        <div class="chips" id="sharpenChips"></div>
+      </section>
+      <section class="card" data-ep="/transports/0/timecode/source">
+        <h2>Timecode source <span class="val" id="tcSource" style="font-size:13px">–</span></h2>
+        <div class="meta">Shown only: the camera doesn't allow changing this remotely.</div>
+      </section>
+    </div>
+
+    <div class="pane" id="pane-clips">
+      <section class="card">
+        <h2><span class="chips" id="clipFolders"></span> <button id="clipRefresh">Refresh</button></h2>
+        <div class="meta" id="clipNote"></div>
+        <div id="playerBox" style="display:none;margin-top:8px">
+          <video id="clipPlayer" controls playsinline style="width:100%;border-radius:6px;background:#000"></video>
+          <div class="row" style="margin-top:4px"><span class="meta" id="playerName" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><button id="playerClose">Close</button></div>
+        </div>
+      </section>
+      <div id="clipList"></div>
+    </div>
+
+    <div class="pane" id="pane-lut">
+      <section class="card" id="lutCard">
+        <h2>Display LUTs <button id="lutRefresh">Refresh</button></h2>
+        <div class="fmt" id="lutRows"></div>
+        <div class="row"><button id="lutApply">Apply LUTs</button><span class="meta" id="lutNote"></span></div>
+      </section>
+      <section class="card">
+        <h2>Upload to card</h2>
+        <input type="file" id="lutFile" accept=".cube" multiple>
+        <div class="row"><button id="lutUpload">Upload to card</button></div>
+        <div class="meta" style="margin-top:6px">Uploaded LUTs go to the card's <b>LUTs</b> folder. The camera only applies LUTs it has
+          imported, so import each new one once on the camera (LUTs → Import, choose the card).</div>
+      </section>
+    </div>
+
+    <div class="pane" id="pane-raw">
+      <section class="card">
+        <h2>Raw command <a href="/cam/control/documentation.html" target="_blank">API reference ↗</a></h2>
+        <div class="row">
+          <select id="rawM"><option>GET</option><option>PUT</option><option>POST</option></select>
+          <input id="rawP" placeholder="/video/iso">
+        </div>
+        <div class="row"><input id="rawB" placeholder='{"iso":800}'><button id="rawGo">Send</button></div>
+        <pre id="rawOut"></pre>
+      </section>
+    </div>
+  </aside>
 </main>
+<div id="viewer">
+  <div id="vwBar">
+    <span id="vwName"></span><span class="meta" id="vwInfo"></span><span class="spacer"></span>
+    <button id="vwPrev" title="Previous still (←)">‹</button><button id="vwNext" title="Next still (→)">›</button>
+    <button id="vwFit">Fit</button><button id="vw100" title="One image pixel per screen pixel">100%</button><b id="vwZoom" class="meta" style="min-width:5ch;text-align:right"></b>
+    <button id="vwDl">⬇ Download</button><button id="vwClose">Close ✕</button>
+  </div>
+  <div id="vwStage"><img id="vwImg" alt="" draggable="false"></div>
+</div>
 <div id="toast"></div>
 
 <script>
@@ -217,29 +396,244 @@ $('tint').oninput = () => $('tintVal').textContent = $('tint').value;
 $('tint').onchange = () => put('/video/whiteBalanceTint', {whiteBalanceTint: +$('tint').value});
 $('awb').onclick = () => put('/video/whiteBalance/doAuto');
 
-chips('irisChips', [1.4, 2, 2.8, 4, 5.6, 8, 11, 16], v => 'f/' + v, v => put('/lens/iris', {apertureStop: v}));
-$('iris').onchange = () => put('/lens/iris', {normalized: +$('iris').value});
-$('irisUp').onclick = () => put('/lens/iris', {adjustmentStep: 1});
-$('irisDn').onclick = () => put('/lens/iris', {adjustmentStep: -1});
+// ---- focus and iris are motors: send one move, wait for the lens to settle, then send the next ----
+// Moves asked for while the lens is busy are merged (latest position wins, iris steps add up).
+const motion = {};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const near = (a, b, tol) => a != null && b != null && Math.abs(a - b) <= tol;
+function moveLens(key, path, body, reached) {
+  const m = motion[key];
+  if (m) {
+    const step = (m.next?.body.adjustmentStep || 0) + (body.adjustmentStep || 0);
+    m.next = body.adjustmentStep != null && m.next?.body.adjustmentStep != null
+      ? {body: {adjustmentStep: step}, reached: null} : {body, reached};
+    return;
+  }
+  motion[key] = {};
+  $(key + 'Busy').classList.add('on');
+  (async () => {
+    try {
+      await api(path, 'PUT', body);
+      const t0 = Date.now(); let last = null, still = 0;
+      while (Date.now() - t0 < 8000) {          // give up waiting after 8 s
+        await sleep(200);
+        let d; try { d = await api(path); } catch { break; }
+        if (reached && reached(d)) break;       // got there
+        const sig = JSON.stringify(d);
+        still = sig === last ? still + 1 : 0; last = sig;
+        if (still >= 3 && Date.now() - t0 > 600) break;  // stopped moving
+      }
+    } catch (e) { toast(e.message); }
+    const next = motion[key].next; delete motion[key];
+    if (next) return moveLens(key, path, next.body, next.reached);
+    $(key + 'Busy').classList.remove('on');
+    poll();
+  })();
+}
+const normOf = d => d.normalized ?? d.normalised;
+function setIris(body, reached) { moveLens('iris', '/lens/iris', body, reached); }
+chips('irisChips', [1.4, 2, 2.8, 4, 5.6, 8, 11, 16], v => 'f/' + v,
+      v => { markChip('irisChips', v); setIris({apertureStop: v}, d => near(d.apertureStop, v, 0.15)); });
+$('iris').onchange = () => {
+  const n = +$('iris').value;
+  setIris({normalized: n, normalised: n}, d => near(normOf(d), n, 0.02));
+};
+$('irisUp').onclick = () => setIris({adjustmentStep: 1});
+$('irisDn').onclick = () => setIris({adjustmentStep: -1});
 
+// While continuous/tracking autofocus is on, the camera overrides any focus you set,
+// so manual focus moves switch autofocus off first.
+let afOn = false;
+// ---- focus lock: autofocus off and every focus control here frozen until unlocked ----
+let focusLocked = localStorage.focusLocked === '1';
+function lockedNote() { if (focusLocked) toast('Focus is locked: click Unlock in the Focus section'); return focusLocked; }
+function showLock() {
+  document.body.classList.toggle('focusLocked', focusLocked);
+  $('lockBtn').classList.toggle('sel', focusLocked);
+  $('lockBtn').textContent = focusLocked ? '🔒 Unlock' : '🔓 Lock';
+  $('padHint').textContent = focusLocked ? 'Focus locked' : 'Click to focus there';
+}
+$('lockBtn').onclick = async () => {
+  if (!focusLocked) {
+    try { await api('/lens/focus/autoFocus', 'PUT', {enabled: false}); afOn = false; }
+    catch (e) { return toast('Could not turn autofocus off: ' + e.message); }
+  }
+  focusLocked = !focusLocked; localStorage.focusLocked = focusLocked ? '1' : '';
+  showLock(); poll();
+};
+showLock();
+
+async function setFocus(n) {
+  if (lockedNote()) return;
+  const from = +$('focus').value;
+  n = +Math.min(1, Math.max(0, n)).toFixed(3); // avoid 0.30000000000000004-style drift from repeated nudges
+  $('focus').value = n; $('focusVal').textContent = n.toFixed(3);
+  if (afOn) {
+    try { await api('/lens/focus/autoFocus', 'PUT', {enabled: false}); afOn = false; }
+    catch (e) { return toast(e.message); }
+  }
+  // firmware 10.x ignores the documented 'normalized' and only obeys 'normalised', so send both
+  magUntil = Date.now() + 3000;
+  const tol = Math.max(0.0004, Math.min(0.01, Math.abs(n - from) / 3)); // tiny moves need a tight "arrived" check
+  moveLens('focus', '/lens/focus', {normalized: n, normalised: n}, d => near(normOf(d), n, tol));
+}
 $('focus').oninput = () => $('focusVal').textContent = (+$('focus').value).toFixed(3);
-$('focus').onchange = () => put('/lens/focus', {normalized: +$('focus').value});
-$('af').onclick = () => put('/lens/focus/doAutoFocus');
+$('focus').onchange = () => setFocus(+$('focus').value);
+$('focusNudge').querySelectorAll('button').forEach(b => b.onclick = () => setFocus(+$('focus').value + +b.dataset.d));
+$('af').onclick = () => { if (lockedNote()) return; magUntil = Date.now() + 4000; put('/lens/focus/doAutoFocus'); };
 
 const AF_MODES = {OneShot: 'One-shot', Continuous: 'Continuous', TrackObject: 'Track object', TrackFace: 'Track face'};
 function afModeChips(modes) {
   $('afModes').innerHTML = '';
+  const man = document.createElement('button');
+  man.textContent = 'Manual'; man.dataset.mode = '';
+  man.title = 'Autofocus off: focus only moves when you move it';
+  man.onclick = () => { if (!lockedNote()) put('/lens/focus/autoFocus', {enabled: false}); };
+  $('afModes').appendChild(man);
   modes.forEach(m => {
     const b = document.createElement('button');
     b.textContent = AF_MODES[m] || m; b.dataset.mode = m;
-    b.onclick = () => put('/lens/focus/autoFocus', {enabled: true, mode: m});
+    b.onclick = () => { if (!lockedNote()) put('/lens/focus/autoFocus', {enabled: true, mode: m}); };
     $('afModes').appendChild(b);
   });
 }
-function focusAt(x, y) {
+async function focusAt(x, y) {
+  if (lockedNote()) return;
   $('afMark').style.cssText = `display:block; left:${x * 100}%; top:${y * 100}%`;
+  magCenter = {x, y, t: Date.now()}; magUntil = Date.now() + 4000;
+  if (!afOn) { // in Manual the camera ignores "focus here", so use one-shot autofocus
+    try { await api('/lens/focus/autoFocus', 'PUT', {enabled: true, mode: 'OneShot'}); afOn = true; }
+    catch (e) { return toast(e.message); }
+  }
   put('/lens/focus/doAutoFocus', {position: {x, y}});
 }
+
+// ---- magnifier: zoomed inset of the live view around the focus point ----
+let magCenter = {x: 0.5, y: 0.5, t: 0}, magUntil = 0, afFocusing = false;
+const MAG_MODES = ['Auto', 'On', 'Off'];
+let magMode = MAG_MODES.includes(localStorage.magMode) ? localStorage.magMode : 'Auto';
+function showMagMode() { $('magBtn').textContent = 'Magnify: ' + magMode; $('magBtn').classList.toggle('sel', magMode === 'On'); }
+$('magBtn').onclick = () => { magMode = MAG_MODES[(MAG_MODES.indexOf(magMode) + 1) % 3]; localStorage.magMode = magMode; showMagMode(); };
+$('magZoom').value = ['1.5', '2', '3', '4', '6', '8'].includes(localStorage.magZoom) ? localStorage.magZoom : '2';
+$('magZoom').onchange = () => localStorage.magZoom = $('magZoom').value;
+showMagMode();
+// The camera sends 1080p with the recording's shape boxed inside (e.g. 3:2 open gate has bars at the sides).
+const recAspect = () => curFmt?.recordResolution ? curFmt.recordResolution.width / curFmt.recordResolution.height : null;
+function activeRect(v) {
+  const vw = v.videoWidth, vh = v.videoHeight, ar = recAspect();
+  if (!ar || Math.abs(ar - vw / vh) < 0.01) return {x: 0, y: 0, w: vw, h: vh};
+  if (ar < vw / vh) { const w = vh * ar; return {x: (vw - w) / 2, y: 0, w, h: vh}; }
+  const h = vw / ar; return {x: 0, y: (vh - h) / 2, w: vw, h};
+}
+
+// Edge detection on the live picture: red where it's sharp (peaking), plus a sharpness score.
+let peakOn = localStorage.peakOn !== '0';
+const showPeak = () => $('peakBtn').classList.toggle('sel', peakOn);
+$('peakBtn').onclick = () => { peakOn = !peakOn; localStorage.peakOn = peakOn ? '1' : '0'; showPeak(); };
+showPeak();
+const PEAK_T = 55; // luma gradient that counts as a sharp edge
+const work = document.createElement('canvas'), workG = work.getContext('2d', {willReadFrequently: true});
+function analyse(v, sx, sy, sw, sh, w, h, withMask) {
+  w = Math.max(3, Math.round(w)); h = Math.max(3, Math.round(h));
+  if (work.width !== w || work.height !== h) { work.width = w; work.height = h; }
+  workG.drawImage(v, sx, sy, sw, sh, 0, 0, w, h);
+  const d = workG.getImageData(0, 0, w, h).data, L = new Float32Array(w * h);
+  for (let i = 0, j = 0; i < L.length; i++, j += 4) L[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
+  const mask = withMask ? new ImageData(w, h) : null, m = mask?.data;
+  let sum = 0, n = 0;
+  const x0 = w >> 2, x1 = w - x0, y0 = h >> 2, y1 = h - y0; // score only the middle half: the focus area
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x, gx = L[i + 1] - L[i - 1], gy = L[i + w] - L[i - w];
+    if (x >= x0 && x < x1 && y >= y0 && y < y1) { sum += gx * gx + gy * gy; n++; }
+    if (m && Math.abs(gx) + Math.abs(gy) > PEAK_T) { const k = i * 4; m[k] = 255; m[k + 1] = 40; m[k + 2] = 60; m[k + 3] = 255; }
+  }
+  return {score: n ? sum / n : 0, mask};
+}
+const loupeMask = document.createElement('canvas');
+function putMask(k, img) { if (k.width !== img.width || k.height !== img.height) { k.width = img.width; k.height = img.height; } k.getContext('2d').putImageData(img, 0, 0); }
+let sharp = {score: 0, best: 0, key: ''}, lastAnalyse = 0;
+
+// Real-time peaking on the graphics card: every video frame, full resolution, no read-back to JavaScript.
+const peakGL = (() => {
+  const c = $('peak'), gl = c.getContext('webgl', {premultipliedAlpha: false, preserveDrawingBuffer: true});
+  if (!gl) return null;
+  const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, 'attribute vec2 p; varying vec2 uv; void main(){ uv = p * .5 + .5; gl_Position = vec4(p, 0., 1.); }'));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `precision mediump float;
+    uniform sampler2D t; uniform vec4 rect; uniform vec2 px; uniform float thr; varying vec2 uv;
+    float L(vec2 q) { return dot(texture2D(t, q).rgb, vec3(.299, .587, .114)); }
+    void main() {
+      vec2 q = rect.xy + uv * rect.zw;
+      float g = abs(L(q + vec2(px.x, 0.)) - L(q - vec2(px.x, 0.))) + abs(L(q + vec2(0., px.y)) - L(q - vec2(0., px.y)));
+      gl_FragColor = g > thr ? vec4(1., .16, .24, 1.) : vec4(0.);
+    }`));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
+    gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  const u = n => gl.getUniformLocation(prog, n);
+  const uRect = u('rect'), uPx = u('px'), uThr = u('thr');
+  return (v, A) => { // draw peaking for the active picture area A of video v
+    const w = Math.round(A.w), h = Math.round(A.h);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    gl.viewport(0, 0, w, h);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v);
+    const vw = v.videoWidth, vh = v.videoHeight;
+    gl.uniform4f(uRect, A.x / vw, 1 - (A.y + A.h) / vh, A.w / vw, A.h / vh); // texture is flipped: y from the bottom
+    gl.uniform2f(uPx, 1 / vw, 1 / vh);
+    gl.uniform1f(uThr, PEAK_T / 255);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  };
+})();
+
+function drawLoupe(now) {
+  const c = $('loupe'), pk = $('peak'), v = $('live');
+  const live = liveStream && v.videoWidth && v.readyState >= 2;
+  const want = live && (magMode === 'On' ||
+    (magMode === 'Auto' && (afFocusing || motion.focus || Date.now() < magUntil)));
+  c.style.display = want ? 'block' : 'none';
+  pk.style.display = live && peakOn && peakGL ? 'block' : 'none';
+  if (live) {
+    const A = activeRect(v), z = +$('magZoom').value, sw = A.w / z, sh = A.h / z;
+    const sx = A.x + Math.min(Math.max(magCenter.x * A.w - sw / 2, 0), A.w - sw);
+    const sy = A.y + Math.min(Math.max(magCenter.y * A.h - sh / 2, 0), A.h - sh);
+    if (peakOn && peakGL) peakGL(v, A); // every frame
+    if (now - lastAnalyse > 90) { // sharpness number ~10 times a second (CPU peaking only without WebGL)
+      lastAnalyse = now;
+      const r = analyse(v, sx, sy, sw, sh, sw, sh, want && peakOn && !peakGL);
+      const key = magCenter.x.toFixed(2) + magCenter.y.toFixed(2) + z;
+      if (key !== sharp.key) sharp = {score: 0, best: 0, key}; // new spot: start the "best" over
+      sharp.score = r.score; sharp.best = Math.max(sharp.best, r.score);
+      $('sharpVal').textContent = Math.round(r.score) + ' / ' + Math.round(sharp.best);
+      $('sharpBar').style.width = (sharp.best ? 100 * r.score / sharp.best : 0) + '%';
+      $('sharpBar').style.background = sharp.best && r.score >= sharp.best * 0.97 ? 'var(--ok)' : 'var(--accent)';
+      if (r.mask) putMask(loupeMask, r.mask);
+    }
+    if (want) {
+      const dpr = devicePixelRatio || 1, W = Math.round(c.clientWidth * dpr), H = Math.round(c.clientHeight * dpr);
+      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = false; // show the real pixels, not a soft enlargement
+      g.drawImage(v, sx, sy, sw, sh, 0, 0, W, H);
+      if (peakOn && peakGL) g.drawImage(pk, sx - A.x, sy - A.y, sw, sh, 0, 0, W, H); // same-frame peaking
+      else if (peakOn && loupeMask.width) g.drawImage(loupeMask, 0, 0, W, H);
+      g.strokeStyle = '#ffffff55'; g.lineWidth = dpr; g.strokeRect(W / 4, H / 4, W / 2, H / 2); // area the score measures
+      g.fillStyle = '#000b'; g.fillRect(0, 0, 150 * dpr, 22 * dpr);
+      g.fillStyle = '#f5a524'; g.font = `600 ${12 * dpr}px system-ui`;
+      g.fillText(`${z}×  sharp ${Math.round(sharp.score)}`, 8 * dpr, 15 * dpr);
+      c.classList.toggle('left', magCenter.x > 0.5 && magCenter.y < 0.55); // keep it off the focus point
+    }
+  }
+  requestAnimationFrame(drawLoupe);
+}
+requestAnimationFrame(drawLoupe);
 $('pad').onclick = e => {
   const r = $('pad').getBoundingClientRect();
   const clamp = v => Math.min(1, Math.max(0, v));
@@ -324,6 +718,222 @@ async function loadDynamicRange() {
   } catch {}
 }
 
+// ---- other record settings ----
+const TP = '/transports/0';
+$('proxyOn').onchange = () => put(TP + '/proxyRecording', {enabled: $('proxyOn').checked});
+$('preAuto').onchange = () => put(TP + '/prerecord/auto', {autoEnabled: $('preAuto').checked});
+$('preMax').onchange = () => { const n = Math.round(+$('preMax').value); if (n > 0) put(TP + '/prerecord/maxDuration', {maxDuration: n}); };
+$('preNow').onclick = async () => { try { await api(TP + '/prerecord', 'POST'); toast('Pre-record buffer started'); } catch (e) { toast(e.message); } };
+const SHARPEN = ['Off', 'Low', 'Medium', 'High'];
+chips('sharpenChips', SHARPEN, String, async v => {
+  try {
+    if (v === 'Off') await api('/video/detailSharpening', 'PUT', {enabled: false});
+    else { await api('/video/detailSharpeningLevel', 'PUT', {level: v}); await api('/video/detailSharpening', 'PUT', {enabled: true}); }
+    loadRecordSettings();
+  } catch (e) { toast(e.message); }
+});
+const fmtDur = sec => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
+  return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m ${String(s).padStart(2, '0')}s`; };
+const fmtBytes = b => b >= 1e12 ? (b / 1e12).toFixed(2) + ' TB' : b >= 1e9 ? (b / 1e9).toFixed(b >= 1e11 ? 0 : 1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB';
+function showCard(ws) {
+  const card = ws.find(m => m && m.activeDisk) || ws.find(Boolean);
+  if (!card) { $('hudCard').textContent = 'none'; $('hudCard').style.color = 'var(--rec)'; $('cardStats').style.display = 'none'; return; }
+  const t = card.remainingRecordTime, low = t != null && t < 300;
+  $('hudCard').textContent = (t != null ? fmtDur(t) : '–') + (card.remainingSpace != null ? ' · ' + fmtBytes(card.remainingSpace) : '');
+  $('hudCard').style.color = low ? 'var(--rec)' : '';
+  $('cardStats').style.display = '';
+  $('cardTime').textContent = t != null ? fmtDur(t) + ' left' : '';
+  $('cardTime').style.color = low ? 'var(--rec)' : '';
+  $('cardSpace').textContent = card.totalSpace ? `${fmtBytes(card.remainingSpace)} free of ${fmtBytes(card.totalSpace)}` : '';
+  $('cardBar').style.width = card.totalSpace ? (100 * (1 - card.remainingSpace / card.totalSpace)) + '%' : '0';
+  $('cardClips').textContent = `${card.volume || card.deviceName}${card.clipCount != null ? ' · ' + card.clipCount + ' clips' : ''} · time left is at the current recording settings`;
+}
+setInterval(() => { if (connected) api('/media/workingset').then(d => showCard(d.workingset || [])).catch(() => {}); }, 5000);
+
+let editing = el => document.activeElement === el; // don't overwrite a box you're typing in
+async function loadRecordSettings() {
+  read('/media/workingset', d => {
+    const ws = d.workingset || [];
+    $('mediaChips').innerHTML = '';
+    ws.forEach((m, i) => {
+      if (!m) return;
+      const b = document.createElement('button');
+      const left = m.remainingRecordTime != null ? ` · ${fmtDur(m.remainingRecordTime)} left` : '';
+      b.textContent = (m.volume || m.deviceName || 'Card ' + (i + 1)) + left + (m.clipCount != null ? ` · ${m.clipCount} clips` : '');
+      b.classList.toggle('sel', !!m.activeDisk);
+      b.onclick = () => put('/media/active', {workingsetIndex: i});
+      $('mediaChips').appendChild(b);
+    });
+    $('mediaNote').textContent = ws.some(Boolean) ? '' : 'No card in the camera, so REC has nowhere to record.';
+    showCard(ws);
+  });
+  read(TP + '/proxyRecording', d => $('proxyOn').checked = !!d.enabled);
+  read(TP + '/prerecord/auto', d => $('preAuto').checked = !!d.autoEnabled);
+  api(TP + '/prerecord/maxDuration').then(d => { if (!editing($('preMax'))) $('preMax').value = d.maxDuration; }).catch(() => {});
+  api(TP + '/prerecord').then(d => $('preStatus').textContent = d.prerecording ? `buffering ${d.duration}s` : '').catch(() => {});
+  read('/video/detailSharpening', async d => {
+    let cur = 'Off';
+    if (d.enabled) { try { cur = (await api('/video/detailSharpeningLevel')).level; } catch {} }
+    [...$('sharpenChips').children].forEach(b => b.classList.toggle('sel', b.dataset.v === cur));
+  });
+  read(TP + '/timecode/source', d => $('tcSource').textContent = d.source === 'Timeline' ? 'Timeline (record run)' : d.source || '–');
+}
+
+// ---- clips on the card: browse, play proxies, download to this computer ----
+const FOLDERS = {clips: 'Clips', stills: 'Stills', proxies: 'Proxies'};
+let clipFolder = FOLDERS[localStorage.clipFolder] ? localStorage.clipFolder : 'clips';
+const clipCache = {};
+let clipMeta = {}; // camera's own clip info (duration, format), by file name
+chips('clipFolders', Object.keys(FOLDERS), k => FOLDERS[k], k => { clipFolder = k; localStorage.clipFolder = k; loadClips(); });
+const fileUrl = (path, inline) => '/_media/file?path=' + encodeURIComponent(path) + (inline ? '&inline=1' : '');
+const camDate = m => m && m.length >= 12 ? `${m.slice(0, 4)}-${m.slice(4, 6)}-${m.slice(6, 8)} ${m.slice(8, 10)}:${m.slice(10, 12)}` : '';
+async function loadClips(fresh) {
+  [...$('clipFolders').children].forEach(b => b.classList.toggle('sel', b.dataset.v === clipFolder));
+  $('clipNote').textContent = 'Reading the card…';
+  try {
+    if (fresh || !clipCache[clipFolder]) {
+      const r = await fetch('/_media/list?folder=' + clipFolder), d = await r.json();
+      if (!r.ok) throw new Error(d.error || r.status);
+      clipCache[clipFolder] = d.files;
+      if (clipFolder === 'clips') {
+        try { clipMeta = Object.fromEntries(((await api('/clips')).clips || []).map(c => [c.filePath, c])); } catch {}
+      }
+      if (!clipCache.proxies && clipFolder !== 'stills') { // to offer ▶ on clips that have a proxy
+        const pr = await fetch('/_media/list?folder=proxies'); if (pr.ok) clipCache.proxies = (await pr.json()).files;
+      }
+    }
+    renderClips();
+  } catch (e) { $('clipNote').textContent = 'Could not read the card: ' + e.message; $('clipList').innerHTML = ''; }
+}
+function renderClips() {
+  const files = clipCache[clipFolder] || [];
+  const proxyOf = Object.fromEntries((clipCache.proxies || []).map(f => [f.name.replace(/\.\w+$/, ''), f]));
+  const total = files.reduce((a, f) => a + (f.size || 0), 0);
+  $('clipNote').textContent = files.length ? `${files.length} files · ${fmtBytes(total)} · newest first · downloads go to your Downloads folder`
+    : 'Nothing here on this card.';
+  $('clipList').innerHTML = '';
+  files.forEach(f => {
+    const row = document.createElement('div'); row.className = 'clip';
+    if (clipFolder === 'stills') {
+      const th = document.createElement('img'); th.className = 'thumb'; th.loading = 'lazy'; th.alt = '';
+      th.src = previewUrl(f.path, 'thumb'); th.title = 'View';
+      th.onerror = () => th.replaceWith(Object.assign(document.createElement('span'), {className: 'meta', textContent: ''}));
+      th.onclick = () => openViewer(files.indexOf(f));
+      row.append(th);
+    }
+    const info = document.createElement('div'); info.className = 'info';
+    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = f.name; nm.title = f.path;
+    const m = clipMeta[f.name], vf = m?.videoFormat;
+    const meta = document.createElement('div'); meta.className = 'meta';
+    meta.textContent = [camDate(f.modified), f.size != null ? fmtBytes(f.size) : '',
+      m && vf ? ((d => d < 60 ? d.toFixed(1) + ' s' : fmtDur(d))(m.frameCount / parseFloat(vf.frameRate))) : '', vf ? `${vf.width}×${vf.height} ${vf.frameRate}p` : '',
+      m ? m.codecFormat.codec.replace('BRaw:', 'BRAW ').replace('_', ':') : ''].filter(Boolean).join(' · ');
+    info.append(nm, meta); row.append(info);
+    if (clipFolder === 'stills') {
+      const vb = document.createElement('button'); vb.textContent = '👁'; vb.title = 'View full size, zoomable';
+      vb.onclick = () => openViewer(files.indexOf(f)); row.append(vb);
+    }
+    const playable = clipFolder === 'proxies' ? f : proxyOf[f.name.replace(/\.\w+$/, '')];
+    if (playable && clipFolder !== 'stills') {
+      const pb = document.createElement('button'); pb.textContent = '▶'; pb.title = 'Play the proxy here';
+      pb.onclick = () => { $('clipPlayer').src = fileUrl(playable.path, true); $('playerName').textContent = playable.name; $('playerBox').style.display = ''; $('clipPlayer').play().catch(() => {}); };
+      row.append(pb);
+    }
+    const db = document.createElement('button'); db.textContent = '⬇'; db.title = 'Download to this computer';
+    db.className = 'dl';
+    db.onclick = () => {
+      if (recording) return toast('The camera is recording; download when it stops');
+      const a = document.createElement('a'); a.href = fileUrl(f.path); a.download = f.name; document.body.append(a); a.click(); a.remove();
+      toast(`Downloading ${f.name} (${fmtBytes(f.size || 0)})`);
+    };
+    row.append(db);
+    $('clipList').append(row);
+  });
+}
+// ---- still viewer: decoded on this computer from the BRAW, fit / zoom / pan ----
+const previewUrl = (path, size) => '/_media/preview?size=' + size + '&path=' + encodeURIComponent(path);
+const vw = {i: 0, scale: 1, x: 0, y: 0, w: 0, h: 0, fit: true, token: 0};
+function vwApply() {
+  $('vwImg').style.width = vw.w + 'px'; $('vwImg').style.height = vw.h + 'px';
+  $('vwImg').style.transform = `translate(${vw.x}px, ${vw.y}px) scale(${vw.scale})`;
+  $('vwStage').classList.toggle('zoomed', !vw.fit);
+  $('vwZoom').textContent = vw.full ? Math.round(vw.scale * devicePixelRatio * 100) + '%' : '';
+}
+function vwFit() {
+  const r = $('vwStage').getBoundingClientRect(); if (!vw.w) return;
+  vw.scale = Math.min(r.width / vw.w, r.height / vw.h); vw.fit = true;
+  vw.x = (r.width - vw.w * vw.scale) / 2; vw.y = (r.height - vw.h * vw.scale) / 2; vwApply();
+}
+function vwZoomAt(cx, cy, scale) { // keep the image point under (cx, cy) fixed
+  const r = $('vwStage').getBoundingClientRect(), px = (cx - r.left - vw.x) / vw.scale, py = (cy - r.top - vw.y) / vw.scale;
+  const fitScale = Math.min(r.width / vw.w, r.height / vw.h);
+  vw.scale = Math.max(fitScale, Math.min(scale, 8 / devicePixelRatio)); vw.fit = vw.scale <= fitScale + 1e-6;
+  if (vw.fit) return vwFit();
+  vw.x = cx - r.left - px * vw.scale; vw.y = cy - r.top - py * vw.scale; vwApply();
+}
+function openViewer(i) {
+  const files = clipCache.stills || []; if (!files[i]) return;
+  const f = files[i], token = ++vw.token;
+  Object.assign(vw, {i, full: false, w: 0, h: 0});
+  $('viewer').classList.add('on');
+  $('vwName').textContent = f.name; $('vwInfo').textContent = `${camDate(f.modified)} · ${i + 1} of ${files.length} · loading…`;
+  $('vwImg').removeAttribute('src');
+  const img = $('vwImg');
+  img.onload = () => {
+    if (token !== vw.token) return;
+    if (!vw.w) { vw.w = img.naturalWidth; vw.h = img.naturalHeight; vwFit(); return; } // quick preview first
+  };
+  img.src = previewUrl(f.path, 'view');
+  const full = new Image(); // then the full-resolution decode, swapped in without moving the view
+  full.onload = () => {
+    if (token !== vw.token) return;
+    const ratio = vw.w ? vw.w / full.naturalWidth : 1;
+    img.onload = null; img.src = full.src;
+    if (vw.w) { vw.scale *= ratio; vw.w = full.naturalWidth; vw.h = full.naturalHeight; }
+    else { vw.w = full.naturalWidth; vw.h = full.naturalHeight; }
+    vw.full = true; vw.fit ? vwFit() : vwApply();
+    $('vwInfo').textContent = `${camDate(f.modified)} · ${i + 1} of ${files.length} · ${full.naturalWidth}×${full.naturalHeight}`;
+  };
+  full.onerror = () => { if (token === vw.token) $('vwInfo').textContent = 'Could not decode this still at full size'; };
+  full.src = previewUrl(f.path, 'full');
+  img.onerror = async () => {
+    if (token !== vw.token) return;
+    try { const r = await fetch(previewUrl(f.path, 'view')); $('vwInfo').textContent = (await r.json()).error; } catch { $('vwInfo').textContent = 'Preview failed'; }
+  };
+}
+const closeViewer = () => { vw.token++; $('viewer').classList.remove('on'); $('vwImg').removeAttribute('src'); };
+$('vwClose').onclick = closeViewer;
+$('vwFit').onclick = vwFit;
+$('vw100').onclick = () => { const r = $('vwStage').getBoundingClientRect(); vwZoomAt(r.left + r.width / 2, r.top + r.height / 2, 1 / devicePixelRatio); };
+$('vwPrev').onclick = () => openViewer(Math.max(0, vw.i - 1));
+$('vwNext').onclick = () => openViewer(Math.min((clipCache.stills || []).length - 1, vw.i + 1));
+$('vwDl').onclick = () => { const f = (clipCache.stills || [])[vw.i]; if (!f) return; const a = document.createElement('a'); a.href = fileUrl(f.path); a.download = f.name; document.body.append(a); a.click(); a.remove(); toast('Downloading ' + f.name); };
+$('vwStage').addEventListener('wheel', e => { e.preventDefault(); if (vw.w) vwZoomAt(e.clientX, e.clientY, vw.scale * Math.exp(-e.deltaY * 0.0025)); }, {passive: false});
+let drag = null;
+$('vwStage').onpointerdown = e => { drag = {x: e.clientX, y: e.clientY, ox: vw.x, oy: vw.y, moved: false}; $('vwStage').setPointerCapture(e.pointerId); };
+$('vwStage').onpointermove = e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+  if (drag.moved && !vw.fit) { vw.x = drag.ox + dx; vw.y = drag.oy + dy; $('vwStage').classList.add('dragging'); vwApply(); }
+};
+$('vwStage').onpointerup = e => {
+  $('vwStage').classList.remove('dragging');
+  if (drag && !drag.moved && vw.w) vw.fit ? vwZoomAt(e.clientX, e.clientY, 1 / devicePixelRatio) : vwFit(); // click: 100% here / back to fit
+  drag = null;
+};
+addEventListener('keydown', e => {
+  if (!$('viewer').classList.contains('on')) return;
+  if (e.key === 'Escape') closeViewer();
+  else if (e.key === 'ArrowLeft') $('vwPrev').click();
+  else if (e.key === 'ArrowRight') $('vwNext').click();
+});
+addEventListener('resize', () => { if ($('viewer').classList.contains('on') && vw.fit) vwFit(); });
+
+$('clipRefresh').onclick = () => { delete clipCache.proxies; loadClips(true); };
+$('playerClose').onclick = () => { $('clipPlayer').pause(); $('clipPlayer').removeAttribute('src'); $('clipPlayer').load(); $('playerBox').style.display = 'none'; };
+document.querySelector('#tabs button[data-tab="clips"]').addEventListener('click', () => loadClips());
+
 // ---- LUTs ----
 let lutBusy = false;
 async function lutCall(path, opts) {
@@ -385,6 +995,100 @@ $('lutUpload').onclick = async () => {
     $('lutNote').textContent = `Uploaded ${files.length} — now import on the camera (LUTs → Import)`;
   } catch (e) { $('lutNote').textContent = ''; toast('Upload: ' + e.message); }
   finally { $('lutUpload').disabled = false; }
+};
+
+// ---- live view: the camera shows up as a USB webcam, so the browser can display it ----
+let liveStream = null;
+const CAM_NAME = /blackmagic|cinema camera|pocket|ursa|pyxis/i;
+async function videoInputs() {
+  return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+}
+async function liveStart(deviceId) {
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("this browser can't show camera video");
+    let devs = await videoInputs();
+    if (!devs.some(d => d.label)) { // device names stay hidden until camera access is allowed once
+      (await navigator.mediaDevices.getUserMedia({video: true})).getTracks().forEach(t => t.stop());
+      devs = await videoInputs();
+    }
+    const sel = $('liveDev');
+    sel.innerHTML = '';
+    devs.forEach(d => sel.add(new Option(d.label || 'Camera', d.deviceId)));
+    const pick = devs.find(d => d.deviceId === (deviceId || localStorage.liveDev)) || devs.find(d => CAM_NAME.test(d.label));
+    sel.style.display = devs.length > 1 ? '' : 'none';
+    if (!pick) { sel.style.display = ''; return toast('Live view: choose the camera in the list next to the button'); }
+    sel.value = pick.deviceId;
+    liveStop(false);
+    liveStream = await navigator.mediaDevices.getUserMedia(
+      {video: {deviceId: {exact: pick.deviceId}, width: {ideal: 1920}, height: {ideal: 1080}}});
+    liveStream.getVideoTracks()[0].onended = () => liveStop(false); // camera unplugged
+    $('live').srcObject = liveStream; $('live').style.display = 'block';
+    if (!stalledSince) $('padIdleMsg').textContent = 'Starting live view…'; // hidden by the watchdog once frames arrive
+    $('liveBtn').textContent = 'Hide live view';
+    localStorage.liveOn = '1'; localStorage.liveDev = pick.deviceId;
+  } catch (e) { liveStop(false); toast('Live view: ' + (e.name === 'NotAllowedError' ? 'camera access was blocked — allow it in the browser and in System Settings → Privacy & Security → Camera' : e.message)); }
+}
+function liveStop(forget = true) {
+  liveStream?.getTracks().forEach(t => t.stop()); liveStream = null;
+  $('live').srcObject = null; $('live').style.display = 'none'; $('padIdle').style.display = '';
+  $('pad').style.removeProperty('--ar');
+  $('liveBtn').textContent = 'Live view';
+  if (forget) localStorage.liveOn = '';
+}
+$('liveBtn').onclick = () => liveStream ? liveStop() : liveStart();
+
+// Watchdog: the camera sometimes stops sending USB video (e.g. after a recording format change)
+// while the connection stays open, which looks like plain black. Spot it and keep retrying.
+let lastVT = -1, stalledSince = 0, lastRetry = 0;
+setInterval(() => {
+  const v = $('live');
+  if (!liveStream) { lastVT = -1; stalledSince = 0; $('padIdleMsg').textContent = 'Live view is off'; $('liveBig').textContent = 'Show live view'; return; }
+  const now = Date.now();
+  if (v.currentTime !== lastVT) { // frames are arriving
+    lastVT = v.currentTime; stalledSince = 0;
+    $('padIdle').style.display = 'none';
+    return;
+  }
+  stalledSince ||= now;
+  if (now - stalledSince > 3000) {
+    $('padIdleMsg').textContent = 'No picture from the camera. Close the camera\'s menu; if it stays black, switch the camera off and on. Retrying…';
+    $('liveBig').textContent = 'Retry now';
+    $('padIdle').style.display = '';
+    if (now - lastRetry > 8000) { lastRetry = now; liveStart(); }
+  }
+}, 1000);
+$('liveBig').onclick = e => { e.stopPropagation(); lastRetry = Date.now(); liveStart(); }; // don't also focus where the button is
+$('liveDev').onchange = () => liveStart($('liveDev').value);
+if (localStorage.liveOn) liveStart();
+
+// ---- right column tabs ----
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + b.dataset.tab));
+  localStorage.tab = b.dataset.tab;
+});
+if (localStorage.tab) document.querySelector(`#tabs button[data-tab="${localStorage.tab}"]`)?.click();
+
+// ---- readout under the picture (mirrors the controls) ----
+setInterval(() => {
+  const t = id => $(id).textContent;
+  $('hudIso').textContent = t('isoVal'); $('hudSh').textContent = t('shVal');
+  $('hudWb').textContent = t('wbVal'); $('hudIris').textContent = t('irisVal');
+  const ar = recAspect(); // the picture box takes the recording's shape; the video is cropped to match
+  if (ar && $('pad').style.getPropertyValue('--ar') !== String(ar)) $('pad').style.setProperty('--ar', ar);
+  if (curFmt) {
+    $('hudFps').textContent = curFmt.offSpeedEnabled ? curFmt.offSpeedFrameRate + ' (' + curFmt.frameRate + ')' : curFmt.frameRate;
+    $('hudRes').textContent = curFmt.resolutionDescriptor?.description || resKey(curFmt.recordResolution);
+    $('hudCodec').textContent = curFmt.codec.replace('BRaw:', 'BRAW ').replace('_', ':');
+  }
+}, 500);
+
+$('still').onclick = async () => {
+  if ($('mediaNote').textContent) return toast('Still: no card in the camera');
+  $('still').disabled = true;
+  try { await api('/transports/0/doStillCapture', 'POST'); toast('Still captured'); }
+  catch (e) { toast('Still: ' + e.message); }
+  finally { setTimeout(() => $('still').disabled = false, 800); }
 };
 
 $('rec').onclick = () => put('/transports/0/record', {recording: !recording});
@@ -470,15 +1174,19 @@ async function poll() {
   read('/lens/iris', d => {
     $('irisVal').textContent = d.apertureStop ? 'f/' + (+d.apertureStop).toFixed(1) : '–';
     const n = d.normalized ?? d.normalised;
-    if (!dragging.has('iris') && n != null) $('iris').value = n;
-    markChip('irisChips', d.apertureStop);
+    if (!dragging.has('iris') && !motion.iris && n != null) $('iris').value = n;
+    if (!motion.iris) markChip('irisChips', d.apertureStop);
   });
   read('/lens/focus', d => {
     const n = d.normalized ?? d.normalised;
-    if (!dragging.has('focus') && n != null) {
+    if (!dragging.has('focus') && !motion.focus && n != null) {
       $('focus').value = n; $('focusVal').textContent = (+n).toFixed(3);
     }
   });
+  api('/lens/zoom').then(d => {
+    const fl = d.focalLength ? d.focalLength + ' mm' : '–';
+    $('lensFl').textContent = $('hudLens').textContent = fl;
+  }).catch(() => {});
   $('fmtApply').disabled = recording || applying;
   $('fmtApply').title = recording ? 'Stop recording to change format' : '';
   if (!lutBusy) $('lutApply').disabled = recording;
@@ -487,19 +1195,26 @@ async function poll() {
   if (!formats.length) loadFormats();
   else read('/system/format', d => { curFmt = d; showCurrentFmt(); }); // camera menu changes show up; selections stay put
   loadDynamicRange();
+  if ($('pane-fmt').classList.contains('on') || !loadRecordSettings.done) { loadRecordSettings.done = true; loadRecordSettings(); }
   if (!$('afModes').children.length)
     api('/lens/focus/autoFocus/description').then(d => afModeChips(d.supportedModes || [])).catch(() => {});
   read('/lens/focus/autoFocus', d => {
     $('afState').textContent = d.supported === false ? 'not supported by lens' : (d.state || '');
     $('afErr').textContent = (d.errors || []).join(', ');
-    [...$('afModes').children].forEach(b => b.classList.toggle('sel', d.enabled && b.dataset.mode === d.mode));
-    $('afBox').classList.toggle('busy', d.state === 'Focusing');
+    afOn = !!d.enabled;
+    [...$('afModes').children].forEach(b => b.classList.toggle('sel', d.enabled ? b.dataset.mode === d.mode : b.dataset.mode === ''));
+    $('focusNote').textContent = focusLocked
+      ? (d.enabled ? 'Locked here, but autofocus was switched on at the camera.' : 'Focus is locked.')
+      : d.enabled ? `Autofocus (${AF_MODES[d.mode] || d.mode}) is driving focus. Moving it here switches to manual.` : '';
+    afFocusing = d.state === 'Focusing';
+    $('afBox').classList.toggle('busy', afFocusing);
   });
   api('/lens/focus/autoFocus/target').then(t => {
     if (t.x == null) return;
     let {x, y, width: w, height: h} = t;
     if (!w || !h) { w = 0.08; h = 0.14; x -= w / 2; y -= h / 2; } // point target: draw a box around it
     $('afBox').style.cssText = `display:block; left:${x * 100}%; top:${y * 100}%; width:${w * 100}%; height:${h * 100}%`;
+    if (Date.now() - magCenter.t > 1500) magCenter = {x: x + w / 2, y: y + h / 2, t: 0}; // follow the camera's target (tracking)
   }).catch(() => {});
   read('/video/gain',d => $('gainVal').textContent = (d.gain > 0 ? '+' : '') + d.gain + ' dB');
 }

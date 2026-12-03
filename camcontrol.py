@@ -10,11 +10,13 @@ last camera this app connected to (saved in last_camera.txt), the camera's
 default network name, and cameras cabled directly to this computer (arp).
 """
 import ftplib
+import hashlib
 import io
 import json
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import urllib.error
 import urllib.parse
@@ -159,21 +161,26 @@ def pb_build(fields):
 
 
 def preset_luts(cset, new=None):
-    """Per-display LUT paths in a preset; with new (list, None = keep), the rewritten preset."""
+    """Per-display LUT paths in a preset; with new (list, None = keep), the rewritten preset.
+
+    The camera leaves the LUT entries out of a preset when no display has a LUT, so when
+    rewriting, all four entries are written back in display order rather than edited in place.
+    """
     found, top = [], []
     for f, t, v in pb_fields(cset):
         if f == 10:
             sec = pb_fields(v)
-            if sec and sec[0][2] == b"metering":
-                inner = []
-                for x in pb_fields(sec[1][2]):
-                    if x[0] == 101:
-                        found.append(x[2].decode())
-                        if new is not None and new[len(found) - 1] is not None:
-                            x = (101, 2, new[len(found) - 1].encode())
-                    inner.append(x)
-                sec[1] = (sec[1][0], 2, pb_build(inner))
-                v = pb_build(sec)
+            if len(sec) > 1 and sec[0][2] == b"metering":
+                inner = pb_fields(sec[1][2])
+                found = [x[2].decode() for x in inner if x[0] == 101]
+                if new is not None:
+                    paths = [new[i] if new[i] is not None else (found[i] if i < len(found) else "")
+                             for i in range(len(DISPLAYS))]
+                    at = next((k for k, x in enumerate(inner) if x[0] == 101), len(inner))
+                    inner = [x for x in inner if x[0] != 101]
+                    inner[at:at] = [(101, 2, p.encode()) for p in paths]
+                    sec[1] = (sec[1][0], 2, pb_build(inner))
+                    v = pb_build(sec)
         top.append((f, t, v))
     return found if new is None else pb_build(top)
 
@@ -219,7 +226,7 @@ def lut_state():
             enabled[d] = None
     disk = active_disk()
     return {"displays": DISPLAYS, "enabled": enabled, "disk": disk,
-            "luts": {d: p.rsplit("/", 1)[-1] for d, p in zip(DISPLAYS, paths)},
+            "luts": {d: (paths[i].rsplit("/", 1)[-1] if i < len(paths) else "") for i, d in enumerate(DISPLAYS)},
             "card": card_luts(disk) if disk else []}
 
 
@@ -229,7 +236,8 @@ def lut_apply(luts, enabled):
     with lut_lock:
         if luts:
             cam(f"/presets/{q}", "PUT")
-            new = [LUT_ROOT + luts[d] if d in luts else None for d in DISPLAYS]
+            # None = keep the display's current LUT; "" = no LUT (an empty path, not the bare LUT folder)
+            new = [(LUT_ROOT + luts[d] if luts[d] else "") if d in luts else None for d in DISPLAYS]
             cset = preset_luts(cam(f"/presets/{q}"), new)
             cam(f"/presets/{q}", "DELETE")  # uploading over an existing name would add a "1" suffix
             added = json.loads(cam("/presets", "POST", cset, "application/octet-stream",
@@ -256,6 +264,82 @@ def lut_upload(name, data):
             pass  # already exists (the camera answers 451 rather than 550)
         ftp.storbinary(f"STOR /{disk}/{LUT_DIR}/{name}", io.BytesIO(data))
     return name
+
+
+# ---- card browser / downloads (over the camera's FTP server) ----
+MEDIA_FOLDERS = {"clips": "", "stills": "Stills", "proxies": "Proxy"}
+MEDIA_EXT = {"clips": (".braw",), "stills": (".braw", ".dng", ".jpg"), "proxies": (".mp4", ".mov")}
+
+
+def media_list(folder):
+    """Files in one folder of the active card, newest first: name, path, size, modified."""
+    disk = active_disk()
+    if not disk:
+        raise ValueError("no card in the camera")
+    base = f"/{disk}/{MEDIA_FOLDERS[folder]}".rstrip("/")
+    out = []
+    with ftplib.FTP(state["ip"], timeout=20) as ftp:
+        ftp.login()
+        try:
+            names = [n.rsplit("/", 1)[-1] for n in ftp.nlst(base)]
+        except ftplib.error_perm:
+            names = []  # folder doesn't exist on this card
+        for n in names:
+            if n.startswith(".") or not n.lower().endswith(MEDIA_EXT[folder]):
+                continue  # skip macOS ._ files and anything that isn't media
+            path = f"{base}/{n}"
+            try:
+                size = ftp.size(path)
+                mod = ftp.sendcmd(f"MDTM {path}").split()[-1]  # YYYYMMDDHHMMSS (camera clock)
+            except ftplib.all_errors:
+                size, mod = None, ""
+            out.append({"name": n, "path": path, "size": size, "modified": mod})
+    out.sort(key=lambda e: (e["modified"], e["name"]), reverse=True)
+    return {"disk": disk, "folder": folder, "files": out}
+
+
+# BRAW still previews, decoded on this computer with Blackmagic's free RAW SDK (macOS: tools/brawframe).
+BRAWFRAME = HERE / "tools" / "brawframe" / "brawframe"
+PREVIEW_DIR = Path(tempfile.gettempdir()) / "bmcamcontrol-previews"
+PREVIEW_SIZES = {"thumb": ("eighth", 320), "view": ("quarter", 1800), "full": ("full", 0)}
+PREVIEW_MAX_BYTES = 300_000_000  # stills only; clips are previewed with their proxies
+preview_sem = threading.Semaphore(2)
+
+
+def media_preview(path, size):
+    if sys.platform != "darwin" or not BRAWFRAME.exists():
+        raise ValueError("still previews need the free Blackmagic RAW SDK: install it, then run tools/brawframe/build.sh")
+    scale, px = PREVIEW_SIZES[size]
+    with preview_sem:
+        with ftplib.FTP(state["ip"], timeout=30) as ftp:
+            ftp.login()
+            nbytes = ftp.size(path)
+            if nbytes > PREVIEW_MAX_BYTES:
+                raise ValueError("too big to preview here; play its proxy or download it")
+            key = hashlib.sha1(f"{path}|{nbytes}".encode()).hexdigest()[:16]
+            out = PREVIEW_DIR / f"{key}-{size}.jpg"
+            if out.exists():
+                return out.read_bytes()
+            PREVIEW_DIR.mkdir(exist_ok=True)
+            src = PREVIEW_DIR / f"{key}.braw"
+            if not src.exists():
+                part = PREVIEW_DIR / f"{key}.part"
+                with open(part, "wb") as fh:
+                    ftp.retrbinary(f"RETR {path}", fh.write)
+                part.replace(src)
+        bmp = PREVIEW_DIR / f"{key}-{size}.bmp"
+        r = subprocess.run([str(BRAWFRAME), str(src), str(bmp), scale], capture_output=True, text=True, timeout=60)
+        if r.returncode:
+            raise ValueError("could not decode: " + (r.stderr.strip() or r.stdout.strip() or str(r.returncode)))
+        cmd = ["sips", "-s", "format", "jpeg", "-s", "formatOptions", "88"] + (["-Z", str(px)] if px else [])
+        subprocess.run(cmd + [str(bmp), "--out", str(out)], capture_output=True, timeout=60, check=True)
+        bmp.unlink(missing_ok=True)
+        return out.read_bytes()
+
+
+def media_path_ok(path):
+    disk = active_disk()
+    return bool(disk) and path.startswith(f"/{disk}/") and ".." not in path and "\\" not in path
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -296,6 +380,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"ok": bool(info), "ip": state["ip"], "product": state["product"]})
         elif path.startswith("/_lut/"):
             self.lut(path)
+        elif path.startswith("/_media/"):
+            self.media(path)
         elif path.startswith("/cam/"):
             self.forward(path[len("/cam"):])
         else:
@@ -319,6 +405,92 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             return self.send_json({"error": str(e)}, 400)
         self.send_json({"error": "not found"}, 404)
+
+    def media(self, path):
+        if not state["ip"]:
+            return self.send_json({"error": "no camera"}, 503)
+        url = urllib.parse.urlsplit(path)
+        q = dict(urllib.parse.parse_qsl(url.query))
+        try:
+            if url.path == "/_media/list" and q.get("folder") in MEDIA_FOLDERS:
+                return self.send_json(media_list(q["folder"]))
+            if url.path == "/_media/preview" and q.get("size") in PREVIEW_SIZES:
+                if not media_path_ok(q.get("path", "")):
+                    return self.send_json({"error": "bad path"}, 400)
+                body = media_preview(q["path"], q["size"])
+                self.send_response(200)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Cache-Control", "max-age=86400")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                return self.wfile.write(body)
+            if url.path == "/_media/file":
+                return self.media_file(q.get("path", ""), q.get("inline") == "1")
+        except urllib.error.HTTPError as e:
+            return self.send_json({"error": f"camera said {e.code}"}, 502)
+        except Exception as e:
+            return self.send_json({"error": str(e)}, 400)
+        self.send_json({"error": "not found"}, 404)
+
+    def media_file(self, path, inline):
+        """Stream a file from the card. Supports Range so proxies can play and seek in the page."""
+        if not media_path_ok(path):
+            return self.send_json({"error": "bad path"}, 400)
+        if json.loads(cam("/transports/0/record")).get("recording"):
+            return self.send_json({"error": "the camera is recording; download when it stops"}, 409)
+        name = path.rsplit("/", 1)[-1]
+        with ftplib.FTP(state["ip"], timeout=30) as ftp:
+            ftp.login()
+            size = ftp.size(path)
+            start, end = 0, size - 1
+            m = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range", ""))
+            if m and (m.group(1) or m.group(2)):
+                if m.group(1):
+                    start = int(m.group(1))
+                    end = min(int(m.group(2)), size - 1) if m.group(2) else size - 1
+                else:  # suffix range: last N bytes
+                    start = max(0, size - int(m.group(2)))
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            else:
+                self.send_response(200)
+            ctype = "video/mp4" if name.lower().endswith(".mp4") else "video/quicktime" if name.lower().endswith(".mov") \
+                else "application/octet-stream"
+            self.send_header("Content-Type", ctype)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(end - start + 1))
+            disp = "inline" if inline else "attachment"
+            self.send_header("Content-Disposition", f"{disp}; filename*=UTF-8''{urllib.parse.quote(name)}")
+            self.end_headers()
+            left = end - start + 1
+
+            class Done(Exception):
+                pass
+
+            def write(chunk):
+                nonlocal left
+                chunk = chunk[:left]
+                self.wfile.write(chunk)  # raises if the browser cancels; that ends the transfer
+                left -= len(chunk)
+                if left <= 0:
+                    raise Done
+
+            ftp.voidcmd("TYPE I")
+            conn = ftp.transfercmd(f"RETR {path}", rest=start or None)
+            try:
+                while left > 0:
+                    data = conn.recv(1 << 20)
+                    if not data:
+                        break
+                    write(data)
+            except (Done, BrokenPipeError, ConnectionResetError):
+                pass
+            finally:
+                conn.close()
+                try:
+                    ftp.abort() if left > 0 else ftp.voidresp()
+                except ftplib.all_errors:
+                    pass
 
     def forward(self, cam_path):
         if not state["ip"]:
