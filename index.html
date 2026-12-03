@@ -531,7 +531,10 @@ let peakOn = localStorage.peakOn !== '0';
 const showPeak = () => $('peakBtn').classList.toggle('sel', peakOn);
 $('peakBtn').onclick = () => { peakOn = !peakOn; localStorage.peakOn = peakOn ? '1' : '0'; showPeak(); };
 showPeak();
-const PEAK_T = 55; // luma gradient that counts as a sharp edge
+// Peaking marks an edge when its 2-pixel step (stronger of x / y) is most of the local contrast (over ±4 px), i.e. the edge is
+// crisp, whatever the brightness: a fixed step threshold missed dark/flat (log) pictures and lit up blurry
+// edges in bright ones. PEAK = [ratio, contrast floor, minimum step], luma 0..1.
+const PEAK = [0.8, 0.06, 0.012];
 const work = document.createElement('canvas'), workG = work.getContext('2d', {willReadFrequently: true});
 function analyse(v, sx, sy, sw, sh, w, h, withMask) {
   w = Math.max(3, Math.round(w)); h = Math.max(3, Math.round(h));
@@ -545,7 +548,14 @@ function analyse(v, sx, sy, sw, sh, w, h, withMask) {
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
     const i = y * w + x, gx = L[i + 1] - L[i - 1], gy = L[i + w] - L[i - w];
     if (x >= x0 && x < x1 && y >= y0 && y < y1) { sum += gx * gx + gy * gy; n++; }
-    if (m && Math.abs(gx) + Math.abs(gy) > PEAK_T) { const k = i * 4; m[k] = 255; m[k + 1] = 40; m[k + 2] = 60; m[k + 3] = 255; }
+    if (m && x >= 4 && y >= 4 && x < w - 4 && y < h - 4) {
+      const gr = Math.max(Math.abs(gx), Math.abs(gy)) / 255;
+      if (gr > PEAK[2]) {
+        let mx = L[i], mn = L[i];
+        for (const o of [4, -4, 4 * w, -4 * w, 3 + 3 * w, 3 - 3 * w, -3 + 3 * w, -3 - 3 * w]) { const v = L[i + o]; if (v > mx) mx = v; if (v < mn) mn = v; }
+        if (gr / Math.max((mx - mn) / 255, PEAK[1]) > PEAK[0]) { const k = i * 4; m[k] = 255; m[k + 1] = 40; m[k + 2] = 60; m[k + 3] = 255; }
+      }
+    }
   }
   return {score: n ? sum / n : 0, mask};
 }
@@ -561,12 +571,22 @@ const peakGL = (() => {
   const prog = gl.createProgram();
   gl.attachShader(prog, sh(gl.VERTEX_SHADER, 'attribute vec2 p; varying vec2 uv; void main(){ uv = p * .5 + .5; gl_Position = vec4(p, 0., 1.); }'));
   gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `precision mediump float;
-    uniform sampler2D t; uniform vec4 rect; uniform vec2 px; uniform float thr; varying vec2 uv;
+    uniform sampler2D t; uniform vec4 rect; uniform vec2 px; uniform vec3 thr; varying vec2 uv;
     float L(vec2 q) { return dot(texture2D(t, q).rgb, vec3(.299, .587, .114)); }
     void main() {
       vec2 q = rect.xy + uv * rect.zw;
-      float g = abs(L(q + vec2(px.x, 0.)) - L(q - vec2(px.x, 0.))) + abs(L(q + vec2(0., px.y)) - L(q - vec2(0., px.y)));
-      gl_FragColor = g > thr ? vec4(1., .16, .24, 1.) : vec4(0.);
+      float g = max(abs(L(q + vec2(px.x, 0.)) - L(q - vec2(px.x, 0.))), abs(L(q + vec2(0., px.y)) - L(q - vec2(0., px.y))));
+      float c = L(q), mx = c, mn = c, v;
+      v = L(q + px * vec2(4., 0.));  mx = max(mx, v); mn = min(mn, v);
+      v = L(q + px * vec2(-4., 0.)); mx = max(mx, v); mn = min(mn, v);
+      v = L(q + px * vec2(0., 4.));  mx = max(mx, v); mn = min(mn, v);
+      v = L(q + px * vec2(0., -4.)); mx = max(mx, v); mn = min(mn, v);
+      v = L(q + px * vec2(3., 3.));  mx = max(mx, v); mn = min(mn, v);
+      v = L(q + px * vec2(3., -3.)); mx = max(mx, v); mn = min(mn, v);
+      v = L(q + px * vec2(-3., 3.)); mx = max(mx, v); mn = min(mn, v);
+      v = L(q + px * vec2(-3., -3.)); mx = max(mx, v); mn = min(mn, v);
+      bool edge = g > thr.z && g / max(mx - mn, thr.y) > thr.x;
+      gl_FragColor = edge ? vec4(1., .16, .24, 1.) : vec4(0.);
     }`));
   gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
@@ -588,7 +608,7 @@ const peakGL = (() => {
     const vw = v.videoWidth, vh = v.videoHeight;
     gl.uniform4f(uRect, A.x / vw, 1 - (A.y + A.h) / vh, A.w / vw, A.h / vh); // texture is flipped: y from the bottom
     gl.uniform2f(uPx, 1 / vw, 1 / vh);
-    gl.uniform1f(uThr, PEAK_T / 255);
+    gl.uniform3f(uThr, PEAK[0], PEAK[1], PEAK[2]);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
 })();
